@@ -6,6 +6,7 @@ let mainWindow = null;
 let tray = null;
 let store = null;
 let clipboardWatcher = null;
+let edgeHoverWatcher = null;
 let lastTextContent = '';
 let lastImageContent = null;
 let isWindowIntendedVisible = false;
@@ -148,7 +149,9 @@ function startEdgeHoverWatcher() {
   let showTimer = null;
   let hideTimer = null;
 
-  setInterval(() => {
+  edgeHoverWatcher = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+
     const point = screen.getCursorScreenPoint();
     const isNearRightEdge = point.x >= width - EDGE_WIDTH && point.y > 0 && point.y < height;
 
@@ -159,7 +162,9 @@ function startEdgeHoverWatcher() {
       }
       if (!showTimer && !mainWindow.isVisible()) {
         showTimer = setTimeout(() => {
-          mainWindow.show();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.show();
+          }
           showTimer = null;
         }, SHOW_DELAY);
       }
@@ -170,12 +175,21 @@ function startEdgeHoverWatcher() {
       }
       if (!hideTimer && mainWindow.isVisible()) {
         hideTimer = setTimeout(() => {
-          mainWindow.hide();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.hide();
+          }
           hideTimer = null;
         }, HIDE_DELAY);
       }
     }
   }, 50);
+}
+
+function stopEdgeHoverWatcher() {
+  if (edgeHoverWatcher) {
+    clearInterval(edgeHoverWatcher);
+    edgeHoverWatcher = null;
+  }
 }
 
 // IPC handlers
@@ -203,6 +217,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   stopClipboardWatcher();
+  stopEdgeHoverWatcher();
 });
 
 app.on('activate', () => {
