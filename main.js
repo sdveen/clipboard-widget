@@ -1,0 +1,165 @@
+const { app, BrowserWindow, Tray, Menu, clipboard, nativeImage, screen, ipcMain } = require('electron');
+const path = require('path');
+const Store = require('./store');
+
+let mainWindow = null;
+let tray = null;
+let store = null;
+let clipboardWatcher = null;
+let lastTextContent = '';
+let lastImageContent = null;
+
+function createWindow() {
+  const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
+
+  mainWindow = new BrowserWindow({
+    width: 280,
+    height: screenHeight,
+    x: screenWidth - 280,
+    y: 0,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+
+  // Show on hover near right edge
+  mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  // Auto-hide when losing focus
+  mainWindow.on('blur', () => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.hide();
+    }
+  });
+
+  if (process.argv.includes('--dev')) {
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  }
+}
+
+function createTray() {
+  // Create a simple tray icon (16x16 white square)
+  const iconSize = 16;
+  const iconBuffer = Buffer.alloc(iconSize * iconSize * 4);
+  for (let i = 0; i < iconSize * iconSize; i++) {
+    iconBuffer[i * 4] = 200;     // R
+    iconBuffer[i * 4 + 1] = 200; // G
+    iconBuffer[i * 4 + 2] = 200; // B
+    iconBuffer[i * 4 + 3] = 255; // A
+  }
+  const trayIcon = nativeImage.createFromBuffer(iconBuffer, { width: iconSize, height: iconSize });
+
+  tray = new Tray(trayIcon);
+  tray.setToolTip('Clipboard Widget');
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Show/Hide',
+      click: () => {
+        if (mainWindow.isVisible()) {
+          mainWindow.hide();
+        } else {
+          mainWindow.show();
+        }
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit',
+      click: () => {
+        app.quit();
+      }
+    }
+  ]);
+
+  tray.setContextMenu(contextMenu);
+
+  tray.on('click', () => {
+    if (mainWindow.isVisible()) {
+      mainWindow.hide();
+    } else {
+      mainWindow.show();
+    }
+  });
+}
+
+function startClipboardWatcher() {
+  lastTextContent = clipboard.readText();
+  lastImageContent = clipboard.readImage().toPNG();
+
+  clipboardWatcher = setInterval(() => {
+    // Check text
+    const currentText = clipboard.readText();
+    if (currentText && currentText !== lastTextContent) {
+      lastTextContent = currentText;
+      store.add('text', currentText);
+      notifyUpdate();
+    }
+
+    // Check image
+    const currentImage = clipboard.readImage();
+    const currentImageBuffer = currentImage.toPNG();
+    if (!currentImage.isEmpty() && !lastImageContent) {
+      lastImageContent = currentImageBuffer;
+      store.add('image', currentImageBuffer);
+      notifyUpdate();
+    } else if (!currentImage.isEmpty()) {
+      // Compare image buffers
+      if (currentImageBuffer.toString('base64') !== lastImageContent.toString('base64')) {
+        lastImageContent = currentImageBuffer;
+        store.add('image', currentImageBuffer);
+        notifyUpdate();
+      }
+    }
+  }, 500);
+}
+
+function notifyUpdate() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('clipboard-updated');
+  }
+}
+
+function stopClipboardWatcher() {
+  if (clipboardWatcher) {
+    clearInterval(clipboardWatcher);
+    clipboardWatcher = null;
+  }
+}
+
+// IPC handlers
+ipcMain.handle('get-history', () => {
+  return store.getAll();
+});
+
+app.whenReady().then(() => {
+  store = new Store();
+  store.load();
+  createWindow();
+  createTray();
+  startClipboardWatcher();
+});
+
+app.on('window-all-closed', () => {
+  // Keep app running in tray on Windows
+});
+
+app.on('before-quit', () => {
+  stopClipboardWatcher();
+});
+
+app.on('activate', () => {
+  if (mainWindow === null) {
+    createWindow();
+  }
+});
