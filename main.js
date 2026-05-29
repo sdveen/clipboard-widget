@@ -37,14 +37,6 @@ function createWindow() {
   // Show on hover near right edge
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-  // Auto-hide when losing focus
-  mainWindow.on('blur', () => {
-    if (!mainWindow.isDestroyed() && isWindowIntendedVisible) {
-      isWindowIntendedVisible = false;
-      mainWindow.hide();
-    }
-  });
-
   if (process.argv.includes('--dev')) {
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   }
@@ -154,6 +146,9 @@ function startEdgeHoverWatcher() {
 
     const point = screen.getCursorScreenPoint();
     const isNearRightEdge = point.x >= width - EDGE_WIDTH && point.y > 0 && point.y < height;
+    const windowBounds = mainWindow.getBounds();
+    const isOverWindow = point.x >= windowBounds.x && point.x <= windowBounds.x + windowBounds.width &&
+                        point.y >= windowBounds.y && point.y <= windowBounds.y + windowBounds.height;
 
     if (isNearRightEdge) {
       if (hideTimer) {
@@ -168,7 +163,7 @@ function startEdgeHoverWatcher() {
           showTimer = null;
         }, SHOW_DELAY);
       }
-    } else {
+    } else if (!isOverWindow) {
       if (showTimer) {
         clearTimeout(showTimer);
         showTimer = null;
@@ -180,6 +175,15 @@ function startEdgeHoverWatcher() {
           }
           hideTimer = null;
         }, HIDE_DELAY);
+      }
+    } else {
+      if (showTimer) {
+        clearTimeout(showTimer);
+        showTimer = null;
+      }
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
       }
     }
   }, 50);
