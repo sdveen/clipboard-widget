@@ -139,6 +139,45 @@ function stopClipboardWatcher() {
   }
 }
 
+function startEdgeHoverWatcher() {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  const EDGE_WIDTH = 20;
+  const SHOW_DELAY = 200;
+  const HIDE_DELAY = 300;
+
+  let showTimer = null;
+  let hideTimer = null;
+
+  setInterval(() => {
+    const point = screen.getCursorScreenPoint();
+    const isNearRightEdge = point.x >= width - EDGE_WIDTH && point.y > 0 && point.y < height;
+
+    if (isNearRightEdge) {
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      if (!showTimer && !mainWindow.isVisible()) {
+        showTimer = setTimeout(() => {
+          mainWindow.show();
+          showTimer = null;
+        }, SHOW_DELAY);
+      }
+    } else {
+      if (showTimer) {
+        clearTimeout(showTimer);
+        showTimer = null;
+      }
+      if (!hideTimer && mainWindow.isVisible()) {
+        hideTimer = setTimeout(() => {
+          mainWindow.hide();
+          hideTimer = null;
+        }, HIDE_DELAY);
+      }
+    }
+  }, 50);
+}
+
 // IPC handlers
 ipcMain.handle('get-history', () => {
   return store.getAll();
@@ -155,6 +194,7 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   startClipboardWatcher();
+  startEdgeHoverWatcher();
 });
 
 app.on('window-all-closed', () => {
