@@ -38,12 +38,12 @@ function render(history) {
   const listElement = document.getElementById('list');
 
   if (!history || history.length === 0) {
-    listElement.innerHTML = '<div class="empty-state">No clipboard history</div>';
+    listElement.innerHTML = '<div class="empty-state">暂无剪贴板记录</div>';
     return;
   }
 
   listElement.innerHTML = history.map(item => {
-    const icon = item.type === 'text' ? 'T' : 'I';
+    const icon = item.type === 'text' ? '📄' : '🖼️';
     const time = formatTime(item.timestamp);
 
     if (item.type === 'image') {
