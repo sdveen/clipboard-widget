@@ -4,5 +4,6 @@ contextBridge.exposeInMainWorld('clipboardAPI', {
   getHistory: () => ipcRenderer.invoke('get-history'),
   onUpdate: (callback) => {
     ipcRenderer.on('clipboard-updated', () => callback());
-  }
+  },
+  copyText: (text) => ipcRenderer.invoke('copy-text', text)
 });

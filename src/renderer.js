@@ -16,9 +16,9 @@ function formatTime(timestamp) {
   }
 }
 
-function copyItem(content) {
-  const text = typeof content === 'string' ? content : atob(content);
-  const { clipboard } = window.require ? window.require('electron') : null;
+function copyItem(element) {
+  const encodedContent = element.getAttribute('data-content');
+  const text = decodeURIComponent(encodedContent);
   if (window.clipboardAPI && window.clipboardAPI.copyText) {
     window.clipboardAPI.copyText(text);
   } else {
@@ -49,7 +49,7 @@ function render(history) {
     if (item.type === 'image') {
       const imgSrc = `data:image/png;base64,${item.content}`;
       return `
-        <div class="item" onclick="copyItem('${item.content}')">
+        <div class="item" data-content="${encodeURIComponent(item.content)}" onclick="copyItem(this)">
           <div class="item-icon">${icon}</div>
           <div class="item-content">
             <img class="item-image" src="${imgSrc}" alt="Clipboard image">
@@ -60,7 +60,7 @@ function render(history) {
     } else {
       const preview = item.content.length > 80 ? item.content.substring(0, 80) + '...' : item.content;
       return `
-        <div class="item" onclick="copyItem('${item.content.replace(/'/g, "\\'")}')">
+        <div class="item" data-content="${encodeURIComponent(item.content)}" onclick="copyItem(this)">
           <div class="item-icon">${icon}</div>
           <div class="item-content">
             <div class="item-preview">${escapeHtml(preview)}</div>

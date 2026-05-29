@@ -8,6 +8,7 @@ let store = null;
 let clipboardWatcher = null;
 let lastTextContent = '';
 let lastImageContent = null;
+let isWindowIntendedVisible = false;
 
 function createWindow() {
   const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
@@ -37,7 +38,8 @@ function createWindow() {
 
   // Auto-hide when losing focus
   mainWindow.on('blur', () => {
-    if (!mainWindow.isDestroyed()) {
+    if (!mainWindow.isDestroyed() && isWindowIntendedVisible) {
+      isWindowIntendedVisible = false;
       mainWindow.hide();
     }
   });
@@ -85,9 +87,11 @@ function createTray() {
   tray.setContextMenu(contextMenu);
 
   tray.on('click', () => {
-    if (mainWindow.isVisible()) {
+    if (isWindowIntendedVisible) {
+      isWindowIntendedVisible = false;
       mainWindow.hide();
     } else {
+      isWindowIntendedVisible = true;
       mainWindow.show();
     }
   });
@@ -109,13 +113,11 @@ function startClipboardWatcher() {
     // Check image
     const currentImage = clipboard.readImage();
     const currentImageBuffer = currentImage.toPNG();
-    if (!currentImage.isEmpty() && !lastImageContent) {
-      lastImageContent = currentImageBuffer;
-      store.add('image', currentImageBuffer);
-      notifyUpdate();
-    } else if (!currentImage.isEmpty()) {
-      // Compare image buffers
-      if (currentImageBuffer.toString('base64') !== lastImageContent.toString('base64')) {
+    if (!currentImage.isEmpty()) {
+      // Compare image buffers (handle empty lastImageContent case)
+      const lastBufferStr = lastImageContent ? lastImageContent.toString('base64') : '';
+      const currentBufferStr = currentImageBuffer.toString('base64');
+      if (currentBufferStr !== lastBufferStr) {
         lastImageContent = currentImageBuffer;
         store.add('image', currentImageBuffer);
         notifyUpdate();
@@ -140,6 +142,11 @@ function stopClipboardWatcher() {
 // IPC handlers
 ipcMain.handle('get-history', () => {
   return store.getAll();
+});
+
+ipcMain.handle('copy-text', (event, text) => {
+  clipboard.writeText(text);
+  return true;
 });
 
 app.whenReady().then(() => {
